@@ -35,9 +35,10 @@ RUN ARCH=$(dpkg --print-architecture) && \
 # code-server. Pinned like CLAUDE_VERSION below, for the same reason: a bare
 # install.sh is evaluated once and then cached, so the layer stayed on 4.143.1
 # across rebuilds. 4.145.0 bundles shell-quote 1.12.0 (CVE-2026-102422,
-# critical in 4.143.1; 2026-11-06 vuln scan). Bump by hand (PR-only, see
+# critical in 4.143.1; 2026-11-06 vuln scan); 4.146.0 bumps the root ws to
+# 8.23.0 (HIGH CVE-2026-140009). Bump by hand (PR-only, see
 # bump-claude.yaml).
-ARG CODE_SERVER_VERSION=4.145.0
+ARG CODE_SERVER_VERSION=4.146.0
 RUN curl -fsSL https://code-server.dev/install.sh | sh -s -- --version "$CODE_SERVER_VERSION"
 
 # Patch vulnerable modules that code-server bundles but has not bumped yet.
