@@ -35,10 +35,29 @@ RUN ARCH=$(dpkg --print-architecture) && \
 # code-server. Pinned like CLAUDE_VERSION below, for the same reason: a bare
 # install.sh is evaluated once and then cached, so the layer stayed on 4.143.1
 # across rebuilds. 4.145.0 bundles shell-quote 1.12.0 (CVE-2026-102422,
-# critical in 4.143.1; 2026-11-06 vuln scan). Bump by hand (PR-only, see
+# critical in 4.143.1; 2026-11-06 vuln scan); 4.146.0 bumps the root ws to
+# 8.23.0 (HIGH CVE-2026-140009). Bump by hand (PR-only, see
 # bump-claude.yaml).
-ARG CODE_SERVER_VERSION=4.145.0
+ARG CODE_SERVER_VERSION=4.146.0
 RUN curl -fsSL https://code-server.dev/install.sh | sh -s -- --version "$CODE_SERVER_VERSION"
+
+# Patch vulnerable modules that code-server bundles but has not bumped yet.
+# cross-spawn 7.0.6 is CRITICAL (CVE-2026-137199, 2026-12-03 Trivy scan) and
+# 4.146.0 still ships it. Its only user is cross-env, a build helper, and 7.1.0
+# keeps the same deps, so swapping the package dir in place is safe. Drop this
+# once a code-server release bundles cross-spawn >= 7.1.0.
+RUN cd /tmp && npm pack -q cross-spawn@7.1.0 && \
+    rm -rf /usr/lib/code-server/node_modules/cross-spawn && \
+    mkdir /usr/lib/code-server/node_modules/cross-spawn && \
+    tar -xzf cross-spawn-7.1.0.tgz -C /usr/lib/code-server/node_modules/cross-spawn --strip-components=1 && \
+    rm cross-spawn-7.1.0.tgz
+
+# npm — node:22 bundles npm 10.9, whose own deps carry a CRITICAL (cross-spawn
+# 7.0.6) and HIGHs (sigstore, pacote, brace-expansion, ip-address, picomatch).
+# npm 11 drops cross-spawn and bumps the rest; only its tar 7.5.22 stays flagged.
+# Pinned so the layer rebuilds on a bump.
+ARG NPM_VERSION=11.21.3
+RUN npm install -g "npm@$NPM_VERSION" && npm cache clean --force
 
 # ttyd (arch-aware)
 RUN TTYD_VER=$(curl -s https://api.github.com/repos/tsl0922/ttyd/releases/latest \
@@ -167,6 +186,7 @@ COPY claude-managed-settings.json /etc/claude-code/managed-settings.json
 RUN chmod +x /usr/local/bin/start-ttyd.sh /usr/local/bin/start-remote-shell.sh /usr/local/bin/k8s-run /usr/local/bin/k8s-dev
 
 # Real Node.js from builder (includes npm/npx) — code-server's bundled node is not a full install
+# (npm is the NPM_VERSION installed in the builder, not node:22's bundled one)
 COPY --from=builder /usr/local/bin/node /usr/local/bin/node
 COPY --from=builder /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/npm
 RUN ln -s /usr/local/lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm && \
