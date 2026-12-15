@@ -65,9 +65,10 @@ two distinct problems:
   is never released and every later pod waits on a holder that no longer
   exists.
 - **Per-file latency.** Copying an SDK as loose files is dominated by file
-  count, not size. If a warm SDK is worth caching on the PVC, cache it as a
-  **tarball** and extract it into the pod: for Flutter, 315MB extracts in ~6s
-  where the same tree copied loose took 41s and grew worse as its cache filled.
+  count, not size. Best is an image that already carries the SDK at the
+  version you need. Failing that, cache it on the PVC as a **tarball** and
+  extract it into the pod: 315MB extracts in ~6s where the same tree copied
+  loose took 41s and grew worse as its cache filled.
 
 ## Unpacking archives as root
 
@@ -78,20 +79,27 @@ toolchain itself, which you cannot otherwise reach.
 
 ## Worked example — Flutter analyze on Stitches
 
+Use the homelab Flutter image, `ghcr.io/sm-merlot/flutter:<version>` (built
+by sm-merlot/ci-images for every stable release). It carries the SDK at
+`/opt/flutter`, already in the pod's own filesystem, so there is no SDK to
+copy or unpack. Take the version from the repo's pin (Stitches:
+`FLUTTER_VERSION` in `.github/workflows/test.yml`, the same tag its CI jobs
+use as `container:`).
+
 ```sh
-k8s-dev start --image ghcr.io/cirruslabs/flutter@sha256:<digest> --dir stitches
+k8s-dev start --image ghcr.io/sm-merlot/flutter:3.50.0 --dir stitches
 
-k8s-dev exec 'export TAR_OPTIONS=--no-same-owner
-  mkdir -p /opt/fl && tar --no-same-owner -C /opt/fl -xzf /data/workspace/.flutter-3.47.2.tar.gz
-  git config --global --add safe.directory /opt/fl/.flutter-3.47.2
-  export PATH=/opt/fl/.flutter-3.47.2/bin:$PATH
-  flutter pub get --enforce-lockfile'
+k8s-dev exec 'export TAR_OPTIONS=--no-same-owner; flutter pub get --enforce-lockfile'
 
-k8s-dev exec 'export PATH=/opt/fl/.flutter-3.47.2/bin:$PATH; flutter analyze lib'
+k8s-dev exec 'flutter analyze lib'
 ```
+
+The first exec must run `pub get`: `.dart_tool/package_config.json` on the
+PVC may point at another SDK, and `analyze` then "succeeds" fast with
+thousands of bogus `Undefined class` errors.
 
 No `stop` at the end: the pod stays warm for the next check and expires
 itself after an hour idle.
 
-Measured: 29s of setup once, then analyze in 20s and 12s as the analysis server
+Measured with the older tarball setup: 29s of setup once, then analyze in 20s and 12s as the analysis server
 warms — against roughly 80s of CI that also requires a push first.

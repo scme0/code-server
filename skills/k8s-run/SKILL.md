@@ -51,7 +51,7 @@ pass --ns/--pvc. `--dir` is a path under /data/workspace (slashes are fine).
 | Go | golang:1.22 |
 | Python | python:3.12 |
 | Rust | rust:1.78 |
-| Flutter | ghcr.io/cirruslabs/flutter:stable |
+| Flutter | ghcr.io/sm-merlot/flutter:<repo pin>, e.g. 3.50.0 |
 
 ## Examples
 ```bash
