@@ -143,13 +143,6 @@ RUN curl -fsSL https://github.com/MisterTea/debian-et/raw/master/et.gpg \
     mkdir -p /run/sshd && chmod 755 /run/sshd && \
     rm -rf /var/lib/apt/lists/*
 
-# claude-code native install, staged for common-init.sh to seed into the persisted
-# ~/.local on first boot. Deliberately NOT placed on PATH here: a /usr/local/bin
-# copy would collide with the user's self-updating ~/.local/bin/claude and trip the
-# "multiple installations found" warning. /data is masked by the PVC at runtime, so
-# the install can't be baked there directly — init copies it out of /opt instead.
-COPY --from=builder /opt/claude-bootstrap /opt/claude-bootstrap
-
 # code-server
 COPY --from=builder /usr/lib/code-server /usr/lib/code-server
 COPY --from=builder /usr/bin/code-server /usr/bin/code-server
@@ -157,9 +150,6 @@ COPY --from=builder /usr/bin/code-server /usr/bin/code-server
 # binaries
 COPY --from=builder /usr/local/bin/ttyd /usr/local/bin/ttyd
 COPY --from=builder /usr/local/bin/kubectl /usr/local/bin/kubectl
-COPY --from=builder /usr/local/bin/chezmoi /usr/local/bin/chezmoi
-COPY --from=builder /usr/bin/op /usr/local/bin/op
-COPY --from=builder /usr/bin/gh /usr/local/bin/gh
 COPY --from=builder /usr/local/bin/fzf /usr/local/bin/fzf
 COPY --from=builder /usr/local/bin/zoxide /usr/local/bin/zoxide
 COPY --from=builder /usr/local/bin/jq /usr/local/bin/jq
@@ -200,6 +190,23 @@ RUN ln -s /usr/local/lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm && \
 RUN groupadd -g 1000 node && \
     useradd -u 1000 -g node -d /data/home -s /bin/zsh -p '*' node && \
     mkdir -p /data/workspace && chown node:node /data/workspace
+
+# Last, because a changed layer makes every layer after it new too, to be pushed
+# and pulled again. The builder installs these three after the Claude step, so
+# each Claude bump fetches their current release; that only makes a new layer
+# here when the binary really changed.
+COPY --from=builder /usr/local/bin/chezmoi /usr/local/bin/chezmoi
+COPY --from=builder /usr/bin/op /usr/local/bin/op
+COPY --from=builder /usr/bin/gh /usr/local/bin/gh
+
+# claude-code native install, staged for common-init.sh to seed into the persisted
+# ~/.local on first boot. Deliberately NOT placed on PATH here: a /usr/local/bin
+# copy would collide with the user's self-updating ~/.local/bin/claude and trip the
+# "multiple installations found" warning. /data is masked by the PVC at runtime, so
+# the install can't be baked there directly — init copies it out of /opt instead.
+# Keep this the very last layer: Claude is bumped almost daily, and this way a
+# bump replaces only this one.
+COPY --from=builder /opt/claude-bootstrap /opt/claude-bootstrap
 
 USER node
 
