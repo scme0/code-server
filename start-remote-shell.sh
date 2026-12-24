@@ -3,7 +3,8 @@
 # Eternal Terminal (etserver) on 2022, both running as the pod user.
 #
 # Started in the background by start-ttyd.sh when REMOTE_SHELL=1, so it shares
-# ttyd's container and therefore its /tmp, which is where the tmux socket lives.
+# ttyd's container, where tmux runs. TMUX_TMPDIR, when the container sets it, is
+# passed on to the logins (below), so tmux finds the same socket.
 # An ssh or et client that runs `tmux new-session -A -s main` attaches to the
 # same server ttyd does.
 #
@@ -55,7 +56,7 @@ log "$(grep -c '^[^#[:space:]]' "$HOME/.ssh/authorized_keys" || true) authorized
 # ssh commands, and for etterminal, which needs XDG_RUNTIME_DIR.
 # sshd keeps only the first SetEnv line, so every pair goes on one.
 setenv="SetEnv \"XDG_RUNTIME_DIR=$RUNTIME_DIR\""
-for var in PATH LANG LC_ALL TZ CLAUDE_CONFIG_DIR CLAUDE_CLI_PATH GITSTATUS_CACHE_DIR TALOSCONFIG; do
+for var in PATH LANG LC_ALL TZ CLAUDE_CONFIG_DIR CLAUDE_CLI_PATH GITSTATUS_CACHE_DIR TALOSCONFIG TMUX_TMPDIR TMUX_SOCK; do
   val="${!var-}"
   [ -n "$val" ] && setenv+=" \"$var=$val\""
 done

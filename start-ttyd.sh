@@ -27,7 +27,7 @@ console.log('Patched ttyd index.html with mobile controller');
 "
 
 # Native-terminal access (sshd + etserver) to the same tmux session. Opt-in:
-# it has to run in this container to share the tmux socket in /tmp.
+# it has to run in this container to reach tmux and its processes.
 if [ "${REMOTE_SHELL:-0}" = 1 ]; then
   /usr/local/bin/start-remote-shell.sh &
 fi
