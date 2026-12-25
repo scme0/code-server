@@ -23,11 +23,21 @@ jobs:
   bump:
     runs-on: ubuntu-latest
     steps:
+      # A merlot-ci app token, NOT the default GITHUB_TOKEN, so the merge
+      # commit's push to main triggers build.yaml. The CI_APP_* secrets come
+      # from github-secrets-sync in the home repo.
+      - name: Mint merlot-ci app token
+        id: app
+        uses: actions/create-github-app-token@v3
+        with:
+          app-id: ${{ secrets.CI_APP_ID }}
+          private-key: ${{ secrets.CI_APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
+
       - uses: actions/checkout@v4
         with:
-          # PAT / App token (NOT the default GITHUB_TOKEN) so the merge commit's
-          # push to main triggers build.yaml. Needs Contents:write + PRs:write.
-          token: ${{ secrets.CLAUDE_BUMP_TOKEN }}
+          token: ${{ steps.app.outputs.token }}
 
       - name: Resolve latest and current versions
         id: v
@@ -56,7 +66,7 @@ jobs:
         id: cpr
         uses: peter-evans/create-pull-request@v6
         with:
-          token: ${{ secrets.CLAUDE_BUMP_TOKEN }}
+          token: ${{ steps.app.outputs.token }}
           commit-message: "build: bump claude-code to ${{ steps.v.outputs.latest }}"
           title: "build: bump claude-code to ${{ steps.v.outputs.latest }}"
           body: |
@@ -73,4 +83,4 @@ jobs:
         if: steps.cpr.outputs.pull-request-number
         run: gh pr merge --squash "${{ steps.cpr.outputs.pull-request-number }}"
         env:
-          GH_TOKEN: ${{ secrets.CLAUDE_BUMP_TOKEN }}
+          GH_TOKEN: ${{ steps.app.outputs.token }}
